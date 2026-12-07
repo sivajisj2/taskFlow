@@ -4,10 +4,9 @@ TaskFlow is a Rust/Axum API and Next.js dashboard backed by PostgreSQL. Admins c
 
 ## Start on Windows with PowerShell
 
-Install stable Rust and a Windows C linker (Visual Studio Build Tools with the C++ workload for the default MSVC toolchain), Node.js 20.9 or newer, and Docker Desktop with Linux containers. Start Docker Desktop. Run these commands from the repository root.
+Install stable Rust, a Windows C linker, and Node.js 20.9 or newer. Visual Studio Build Tools with the C++ workload supplies the default MSVC linker. Set up the local configuration from the repository root.
 
 ```powershell
-docker compose up -d --wait
 if (!(Test-Path .\backend\.env) -or (Get-Item .\backend\.env -Force).Length -eq 0) {
     $taskFlowRng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     $taskFlowBytes = New-Object byte[] 32
@@ -26,11 +25,11 @@ if (!(Test-Path .\frontend\.env.local)) {
 }
 ```
 
-Start the API in one PowerShell terminal at the repository root.
+With Docker Desktop running Linux containers, start PostgreSQL and the API in one PowerShell terminal at the repository root. For local PostgreSQL or a missing MSVC linker, use the [Windows fallback](#windows-startup-fallback).
 
 ```powershell
-Set-Location .\backend
-cargo run
+docker compose up -d --wait postgres
+.\scripts\start-api.ps1
 ```
 
 The API applies pending SQLx migrations from `backend/migrations` before it starts listening. PostgreSQL listens on `127.0.0.1:5433` and the API on `127.0.0.1:8080`. Keep the API terminal open.
@@ -56,6 +55,24 @@ Invoke-RestMethod -Uri http://127.0.0.1:8080/health
 | Staff | `jamesbond@example.com` | `James@123` |
 
 These are public development fixtures. See the [user manual](USER_MANUAL.md) for the dashboard and Swagger walkthrough.
+
+### Windows startup fallback
+
+If Docker reports a missing `dockerDesktopLinuxEngine` pipe, check `docker desktop status`. When the Linux engine is unavailable, start an installed PostgreSQL server and create a dedicated TaskFlow database. Pass its connection URL to the API launcher.
+
+```powershell
+$taskFlowDb = 'postgres://taskflow:your_password@127.0.0.1:5432/taskflow'
+.\scripts\start-api.ps1 -DatabaseUrl $taskFlowDb
+```
+
+If Rust reports a missing `link.exe`, use a PowerShell terminal configured for Visual Studio C++ Build Tools, or install the Rust GNU toolchain and use a MinGW-w64 GCC distribution such as w64devkit. Point `-GnuBin` to the directory containing `gcc.exe`.
+
+```powershell
+rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+.\scripts\start-api.ps1 -DatabaseUrl $taskFlowDb -GnuBin 'C:\tools\w64devkit\bin'
+```
+
+Set the URL, database credentials, and GCC path to match your machine. Either option can be used on its own, so omit `-DatabaseUrl` when using the database configured in `backend/.env`. The frontend, API, and Swagger URLs above still apply.
 
 ## API
 
