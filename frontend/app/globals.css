@@ -1,0 +1,69 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #19253a;
+  background: #f4f7fb;
+  line-height: 1.5;
+  --border: #d9e1ec;
+  --accent: #254ac4;
+  --muted: #536177;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible { outline: 3px solid #5076fa; outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
+h1 { font-size: clamp(1.7rem, 5vw, 2.35rem); line-height: 1.15; margin-bottom: 1.2rem; letter-spacing: -.035em; }
+h2 { font-size: 1.2rem; line-height: 1.35; }
+h3 { font-size: 1rem; }
+.shell { width: min(72rem, calc(100% - 2rem)); margin-inline: auto; }
+.site-header { background: white; border-bottom: 1px solid var(--border); }
+.header-content { min-height: 4.2rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding-block: .65rem; }
+.brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 750; letter-spacing: -.035em; font-size: 1.25rem; }
+.brand-mark { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; background: var(--accent); color: white; border-radius: .45rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; font-size: .875rem; }
+.account, .muted { color: var(--muted); }
+main { padding-block: clamp(1.4rem, 5vw, 3.5rem); }
+.sign-in-frame { max-width: 27rem; margin: 2rem auto 0; }
+.sign-in h1 { margin-bottom: .45rem; }
+.dashboard { display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.panel { padding: clamp(1rem, 3vw, 1.65rem); border: 1px solid var(--border); background: white; border-radius: .85rem; box-shadow: 0 2px 6px #19253a08; min-width: 0; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
+.permission-check { margin-top: 1rem; }
+.permission-check button { margin-top: .8rem; }
+form { display: grid; gap: .9rem; margin-top: 1rem; }
+label { font-size: .875rem; font-weight: 650; min-width: 0; }
+input:not([type=checkbox]), textarea, select { display: block; width: 100%; margin-top: .3rem; padding: .55rem .65rem; font: inherit; font-weight: 400; color: inherit; background: white; border: 1px solid #aab8cc; border-radius: .4rem; }
+textarea { resize: vertical; }
+input[type=checkbox] { accent-color: var(--accent); width: 1rem; height: 1rem; margin: .25rem 0 0; flex-shrink: 0; }
+button { border: 1px solid transparent; border-radius: .4rem; padding: .55rem .8rem; background: var(--accent); color: white; font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; }
+button:hover:not(:disabled) { filter: brightness(.91); }
+button:disabled { opacity: .58; cursor: default; }
+button.secondary { background: #eef2ff; color: #223896; border-color: #dce4ff; }
+button.quiet { color: var(--accent); background: transparent; }
+button.compact { padding: .4rem .65rem; }
+.notice { background: #eaf7ee; border: 1px solid #bee2c9; color: #1c5635; padding: .6rem .7rem; border-radius: .4rem; margin-top: .75rem; font-size: .9rem; }
+.notice.error { background: #fff0f0; border-color: #f5cccc; color: #8c2727; }
+main > .notice, main > .sign-in-frame > .notice { margin-bottom: 1rem; }
+.empty { padding: 1.25rem; border-radius: .45rem; background: #f4f7fb; color: var(--muted); }
+.task-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.task-row { display: flex; gap: .7rem; align-items: start; padding: .8rem 0; border-bottom: 1px solid var(--border); }
+.task-content { flex: 1; min-width: 0; }
+.task-content p { font-size: .9rem; white-space: pre-wrap; }
+.task-meta { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: end; }
+.badge { padding: .15rem .45rem; background: #edf1f7; color: #394660; border-radius: .35rem; font-size: .75rem; font-weight: 650; white-space: nowrap; }
+.priority-high, .miss { background: #fff0d8; color: #794607; }
+.priority-low, .hit { background: #e5f6ec; color: #216241; }
+.assignment { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.assignment .notice { grid-column: 1 / -1; }
+
+@media (max-width: 43rem) {
+  .dashboard { grid-template-columns: 1fr; }
+  .assignment { grid-template-columns: 1fr; }
+  .task-meta { flex-direction: column; align-items: end; }
+}

@@ -1,0 +1,458 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TaskFlow API",
+    "version": "0.1.0",
+    "description": "Start with Seed users, then Sign in, Development email, and Verify OTP. Paste the verify response’s access_token into Authorize to call protected endpoints."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Service"],
+        "summary": "Check API and database health",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Health"}}}
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Health"}}}
+          }
+        }
+      }
+    },
+    "/seed/users": {
+      "post": {
+        "tags": ["Development"],
+        "summary": "Seed Admin and James Bond",
+        "description": "Development only. Run the API locally with APP_ENV=development.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SeedUsers"}}}
+          },
+          "404": {
+            "description": "Record or development route unavailable",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Sign in with email and password",
+        "description": "Issues a five-minute challenge. Obtain its code from the development email endpoint.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Login"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Challenge"}}}
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "413": {
+            "description": "Request body too large",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "415": {
+            "description": "Expected application/json",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "422": {
+            "description": "Request fields do not match the schema",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "429": {
+            "description": "Verification attempt limit reached",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/dev/email-logs/latest": {
+      "get": {
+        "tags": ["Development"],
+        "summary": "Read a development email",
+        "description": "Development only. Run the API locally with APP_ENV=development.",
+        "parameters": [{"name": "challenge_id","in": "query","required": false,"schema": {"type": "string","format": "uuid"},"description": "Copy login_challenge_id from the login response. Omitting it selects the newest active email."}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EmailLog"}}}
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Record or development route unavailable",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/auth/verify-2fa": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Verify OTP and issue JWT",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Verify"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "413": {
+            "description": "Request body too large",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "415": {
+            "description": "Expected application/json",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "422": {
+            "description": "Request fields do not match the schema",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "429": {
+            "description": "Verification attempt limit reached",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/tasks": {
+      "get": {
+        "tags": ["Tasks"],
+        "summary": "List all tasks (Admin)",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TaskList"}}}
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Role does not permit this operation",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      },
+      "post": {
+        "tags": ["Tasks"],
+        "summary": "Create a task (Admin)",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateTask"}}}
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Task"}}}
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Role does not permit this operation",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "413": {
+            "description": "Request body too large",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "415": {
+            "description": "Expected application/json",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "422": {
+            "description": "Request fields do not match the schema",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/tasks/assign": {
+      "post": {
+        "tags": ["Tasks"],
+        "summary": "Assign or reassign tasks (Admin)",
+        "description": "The entire batch succeeds or fails together. Get staff IDs from the assignees endpoint.",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Assignment"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TaskList"}}}
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Role does not permit this operation",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Record or development route unavailable",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "413": {
+            "description": "Request body too large",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "415": {
+            "description": "Expected application/json",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "422": {
+            "description": "Request fields do not match the schema",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/tasks/assignees": {
+      "get": {
+        "tags": ["Tasks"],
+        "summary": "List staff eligible for assignment (Admin)",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {"schema": {"type": "array","items": {"$ref": "#/components/schemas/User"}}}
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Role does not permit this operation",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/tasks/view-my-tasks": {
+      "get": {
+        "tags": ["Tasks"],
+        "summary": "List your assigned tasks and cache status",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MyTasks"}}}
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {"bearerAuth": {"type": "http","scheme": "bearer","bearerFormat": "JWT"}},
+    "schemas": {
+      "Error": {"type": "object","required": ["error"],"properties": {"error": {"type": "string"}}},
+      "Health": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {"type": "string","enum": ["ok","unavailable"]},
+          "database": {"type": "string","enum": ["connected"]}
+        }
+      },
+      "User": {
+        "type": "object",
+        "required": ["id","full_name","email","role"],
+        "properties": {
+          "id": {"type": "string","format": "uuid"},
+          "full_name": {"type": "string"},
+          "email": {"type": "string","format": "email"},
+          "role": {"type": "string","enum": ["admin","staff"]}
+        }
+      },
+      "SeedUsers": {
+        "type": "object",
+        "required": ["message","users"],
+        "properties": {
+          "message": {"type": "string"},
+          "users": {"type": "array","items": {"$ref": "#/components/schemas/User"}}
+        }
+      },
+      "Login": {
+        "type": "object",
+        "required": ["email","password"],
+        "properties": {
+          "email": {"type": "string","format": "email","maxLength": 255,"example": "admin@example.com"},
+          "password": {"type": "string","format": "password","maxLength": 1024}
+        }
+      },
+      "Challenge": {
+        "type": "object",
+        "required": ["login_challenge_id","expires_in","message"],
+        "properties": {
+          "login_challenge_id": {"type": "string","format": "uuid"},
+          "expires_in": {"type": "integer","example": 300},
+          "message": {"type": "string"}
+        }
+      },
+      "EmailLog": {
+        "type": "object",
+        "required": ["challenge_id","email","code","expires_at"],
+        "properties": {
+          "challenge_id": {"type": "string","format": "uuid"},
+          "email": {"type": "string","format": "email"},
+          "code": {"type": "string","pattern": "^[0-9]{6}$"},
+          "expires_at": {"type": "string","format": "date-time"}
+        }
+      },
+      "Verify": {
+        "type": "object",
+        "required": ["login_challenge_id","code"],
+        "properties": {
+          "login_challenge_id": {"type": "string","format": "uuid"},
+          "code": {"type": "string","pattern": "^[0-9]{6}$","example": "012345"}
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": ["access_token","token_type","expires_in","user"],
+        "properties": {
+          "access_token": {"type": "string"},
+          "token_type": {"type": "string","enum": ["Bearer"]},
+          "expires_in": {"type": "integer","example": 3600},
+          "user": {"$ref": "#/components/schemas/User"}
+        }
+      },
+      "CreateTask": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": {"type": "string","minLength": 1,"maxLength": 200,"example": "Prepare the briefing"},
+          "description": {"type": "string","maxLength": 2000,"default": ""},
+          "priority": {"type": "string","enum": ["low","medium","high"],"default": "medium"}
+        }
+      },
+      "Assignment": {
+        "type": "object",
+        "required": ["task_ids","assigned_to_id"],
+        "properties": {
+          "task_ids": {
+            "type": "array",
+            "items": {"type": "string","format": "uuid"},
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "assigned_to_id": {"type": "string","format": "uuid"}
+        }
+      },
+      "Task": {
+        "type": "object",
+        "required": ["id","title","description","status","priority","created_by_id","assigned_to_id","assigned_to","created_at","updated_at"],
+        "properties": {
+          "id": {"type": "string","format": "uuid"},
+          "title": {"type": "string","minLength": 1,"maxLength": 200,"example": "Prepare the briefing"},
+          "description": {"type": "string","maxLength": 2000,"default": ""},
+          "status": {"type": "string","enum": ["todo","in_progress","done"]},
+          "priority": {"type": "string","enum": ["low","medium","high"],"default": "medium"},
+          "created_by_id": {"type": "string","format": "uuid"},
+          "assigned_to_id": {"type": "string","format": "uuid","nullable": true},
+          "assigned_to": {"type": "string","nullable": true},
+          "created_at": {"type": "string","format": "date-time"},
+          "updated_at": {"type": "string","format": "date-time"}
+        }
+      },
+      "TaskList": {
+        "type": "object",
+        "required": ["tasks"],
+        "properties": {"tasks": {"type": "array","items": {"$ref": "#/components/schemas/Task"}}}
+      },
+      "MyTasks": {
+        "type": "object",
+        "required": ["tasks","cache"],
+        "properties": {
+          "tasks": {"type": "array","items": {"$ref": "#/components/schemas/Task"}},
+          "cache": {"$ref": "#/components/schemas/Cache"}
+        }
+      },
+      "Cache": {
+        "type": "object",
+        "required": ["hit","ttl_seconds"],
+        "properties": {"hit": {"type": "boolean"},"ttl_seconds": {"type": "integer","example": 30}}
+      }
+    }
+  }
+}
