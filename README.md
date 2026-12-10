@@ -2,6 +2,39 @@
 
 TaskFlow is a Rust/Axum API and Next.js dashboard backed by PostgreSQL. Admins create and assign tasks. Staff sign in with two factors and see their own assignments with a cache HIT/MISS indicator.
 
+## Start in GitHub Codespaces before a demo
+
+Run these commands in separate terminals from the repository root. First, make sure `backend/.env` has a valid `DATABASE_URL` and two distinct secrets (`JWT_SECRET` and `OTP_SECRET`). Install frontend dependencies with `cd frontend && npm ci` if this is the first run.
+
+**Terminal 1 — PostgreSQL**
+
+```bash
+docker compose up -d --wait postgres
+```
+
+**Terminal 2 — API** (leave running)
+
+```bash
+cd backend
+FRONTEND_URL="https://${CODESPACE_NAME}-3000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}" cargo run
+```
+
+**Terminal 3 — frontend** (leave running)
+
+```bash
+cd frontend
+NEXT_PUBLIC_DEV_EMAIL=true TASKFLOW_API_URL=http://127.0.0.1:8080 npm run dev
+```
+
+**Terminal 4 — health check and demo accounts**
+
+```bash
+curl -fsS http://127.0.0.1:8080/health
+curl -fsS -X POST http://127.0.0.1:8080/seed/users
+```
+
+Open the forwarded **port 3000** URL. The API command sets `FRONTEND_URL` to the exact browser origin, without a trailing slash. An origin mismatch causes `403 Untrusted request origin` on browser writes. The frontend command routes API requests to the local backend and enables the development verification-code button. The development account credentials are listed in the table below.
+
 ## Start on Windows with PowerShell
 
 Install stable Rust, a Windows C linker, and Node.js 20.9 or newer. Visual Studio Build Tools with the C++ workload supplies the default MSVC linker. Set up the local configuration from the repository root.
