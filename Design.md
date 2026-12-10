@@ -30,4 +30,4 @@ The cache stores task lists by authenticated user ID, including empty lists, for
 
 ## Operating limits
 
-The assessment runs as one API process. Multiple replicas would need shared invalidation or a shared cache. Assignment is the supported task update path. Non-development login requires a real email delivery service. The browser keeps its JWT in memory for the loaded page. Sign-out discards that copy, and issued bearer tokens expire on their original schedule.
+The assessment runs as one API process. Multiple replicas would need shared invalidation or a shared cache. Assignment is the supported task update path. Non-development login requires a real email delivery service. The browser receives its JWT in a host-only HttpOnly cookie with SameSite=Lax, Path=/, and Secure outside development. The cookie lifetime follows the JWT expiry. The dashboard restores the session through `GET /auth/me`, and sign-out clears the browser cookie. Issued Bearer tokens expire on their original schedule. The API checks the current database role on protected requests and enforces the configured frontend origin on browser writes.

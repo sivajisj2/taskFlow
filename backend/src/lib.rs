@@ -11,11 +11,11 @@ mod tasks;
 use axum::{
     extract::{DefaultBodyLimit, Request, State},
     http::{
-        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE},
+        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, ORIGIN},
         HeaderValue, Method, StatusCode,
     },
     middleware::{self as axum_middleware, Next},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -49,10 +49,17 @@ pub fn build_app(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/tasks", get(tasks::list).post(tasks::create))
         .route("/tasks/assign", post(tasks::assign))
+        .route("/tasks/delete", post(tasks::delete))
+        .route(
+            "/tasks/import",
+            post(tasks::import).layer(DefaultBodyLimit::max(tasks::CSV_MAX_BYTES)),
+        )
         .route("/tasks/assignees", get(tasks::assignees))
         .route("/tasks/view-my-tasks", get(tasks::mine))
         .route("/auth/login", post(auth::handlers::login))
-        .route("/auth/verify-2fa", post(auth::handlers::verify_2fa));
+        .route("/auth/verify-2fa", post(auth::handlers::verify_2fa))
+        .route("/auth/me", get(auth::handlers::me))
+        .route("/auth/logout", post(auth::handlers::logout));
 
     // Development routes are not registered in production.
     if state.config.is_development {
@@ -72,10 +79,45 @@ pub fn build_app(state: AppState) -> Router {
 
     router
         .layer(DefaultBodyLimit::max(32 * 1024))
+        .layer(axum_middleware::from_fn_with_state(
+            state.clone(),
+            trusted_write_origin,
+        ))
         .layer(axum_middleware::from_fn(no_store))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state)
+}
+
+async fn trusted_write_origin(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if !request.method().is_safe() {
+        let headers = request.headers();
+        let mut origins = headers.get_all(ORIGIN).iter();
+        let trusted = match origins.next() {
+            Some(origin) => {
+                is_trusted_frontend_origin(origin, &state.config.frontend_url)
+                    && origins.next().is_none()
+            }
+            None => {
+                middleware::auth::session_token(headers).is_none()
+                    && !headers.contains_key("sec-fetch-site")
+            }
+        };
+        if !trusted {
+            return error::ApiError::Forbidden("Untrusted request origin".into()).into_response();
+        }
+    }
+    next.run(request).await
+}
+
+fn is_trusted_frontend_origin(origin: &HeaderValue, frontend_url: &str) -> bool {
+    origin.as_bytes() == frontend_url.as_bytes()
+        || origin == "http://localhost:3000"
+        || origin == "http://127.0.0.1:3000"
 }
 
 async fn no_store(request: Request, next: Next) -> Response {

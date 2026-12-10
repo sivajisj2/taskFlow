@@ -6,7 +6,7 @@ import type { MyTasks } from "../lib/types";
 import { Notice } from "./notice";
 import { TaskList } from "./task-list";
 
-export function StaffDashboard({ token }: { token: string }) {
+export function StaffDashboard() {
   const [result, setResult] = useState<MyTasks>();
   const [loading, setLoading] = useState(true);
   const [trying, setTrying] = useState(false);
@@ -15,7 +15,7 @@ export function StaffDashboard({ token }: { token: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void api.mine(token, controller.signal)
+    void api.mine(controller.signal)
       .then(setResult)
       .catch((error) => {
         if (!controller.signal.aborted) setError(errorMessage(error));
@@ -24,13 +24,13 @@ export function StaffDashboard({ token }: { token: string }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [token]);
+  }, []);
 
   async function refresh() {
     setLoading(true);
     setError("");
     try {
-      setResult(await api.mine(token));
+      setResult(await api.mine());
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -42,7 +42,7 @@ export function StaffDashboard({ token }: { token: string }) {
     setTrying(true);
     setDemo(undefined);
     try {
-      await api.create(token, { title: "Staff permission check", description: "", priority: "medium" });
+      await api.create({ title: "Staff permission check", description: "", priority: "medium" });
       setDemo({ message: "The API unexpectedly allowed staff to create a task.", error: true });
     } catch (error) {
       setDemo(error instanceof ApiError && error.status === 403

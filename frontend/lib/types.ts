@@ -15,8 +15,7 @@ export interface LoginChallenge {
 }
 
 export interface Session {
-  access_token: string;
-  expires_in: number;
+  expires_at: number;
   user: User;
 }
 

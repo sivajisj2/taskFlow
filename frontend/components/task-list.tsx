@@ -2,10 +2,11 @@ import type { Task, TaskStatus } from "../lib/types";
 
 const statusNames: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", done: "Done" };
 
-export function TaskList({ tasks, selected, onSelect, disabled = false, emptyMessage }: {
+export function TaskList({ tasks, selected, onSelect, onDelete, disabled = false, emptyMessage }: {
   tasks: Task[];
   selected?: ReadonlySet<string>;
   onSelect?: (id: string, checked: boolean) => void;
+  onDelete?: (task: Task) => void;
   disabled?: boolean;
   emptyMessage: string;
 }) {
@@ -28,6 +29,8 @@ export function TaskList({ tasks, selected, onSelect, disabled = false, emptyMes
           <div className="task-meta">
             <span className="badge">{statusNames[task.status]}</span>
             <span className={`badge priority-${task.priority}`}>{task.priority}</span>
+            {onDelete && <button type="button" className="quiet compact" disabled={disabled}
+              aria-label={`Delete ${task.title}`} onClick={() => onDelete(task)}>Delete</button>}
           </div>
         </li>
       ))}

@@ -4,6 +4,7 @@
 target/
 node_modules/
 .next/
+.next-rehearsal/
 out/
 *.log
 .vscode/

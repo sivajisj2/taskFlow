@@ -1,5 +1,10 @@
 use axum::{
     extract::{Query, State},
+    http::{
+        header::{ORIGIN, SET_COOKIE},
+        HeaderMap, HeaderValue, StatusCode,
+    },
+    response::{IntoResponse, Response},
     Json,
 };
 use chrono::{Duration, Utc};
@@ -9,6 +14,7 @@ use uuid::Uuid;
 use crate::{
     auth::{jwt, otp, password},
     error::{ApiError, ApiJson, ApiResult},
+    middleware::auth::{AuthUser, SESSION_COOKIE},
     models::{LoginChallenge, User, UserResponse},
     state::{AppState, EmailLog},
 };
@@ -40,6 +46,41 @@ pub struct VerifyResponse {
     pub token_type: String,
     pub expires_in: i64,
     pub user: UserResponse,
+}
+
+#[derive(Serialize)]
+pub struct BrowserSession {
+    user: UserResponse,
+    expires_at: i64,
+}
+
+pub async fn me(auth: AuthUser) -> Json<BrowserSession> {
+    Json(BrowserSession {
+        user: auth.user,
+        expires_at: auth.expires_at,
+    })
+}
+
+pub async fn logout(State(state): State<AppState>) -> ApiResult<Response> {
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(SET_COOKIE, session_cookie(&state, "", 0)?)],
+    )
+        .into_response())
+}
+
+fn session_cookie(state: &AppState, value: &str, max_age: i64) -> ApiResult<HeaderValue> {
+    let secure = if state.config.is_development {
+        ""
+    } else {
+        "; Secure"
+    };
+    let mut cookie = HeaderValue::from_str(&format!(
+        "{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}"
+    ))
+    .map_err(|_| ApiError::Internal)?;
+    cookie.set_sensitive(true);
+    Ok(cookie)
 }
 
 #[derive(Debug, Deserialize)]
@@ -172,8 +213,9 @@ pub async fn latest_email(
 
 pub async fn verify_2fa(
     State(state): State<AppState>,
+    headers: HeaderMap,
     ApiJson(payload): ApiJson<VerifyRequest>,
-) -> ApiResult<Json<VerifyResponse>> {
+) -> ApiResult<Response> {
     if !otp::valid_format(&payload.code) {
         return Err(ApiError::BadRequest(
             "Verification code must contain six digits".into(),
@@ -258,7 +300,7 @@ pub async fn verify_2fa(
         .fetch_one(&mut *tx)
         .await?;
 
-    let access_token = jwt::create_token(&user, &state.config.jwt_secret)?;
+    let (access_token, expires_at) = jwt::create_token(&user, &state.config.jwt_secret)?;
 
     // Consume the challenge only if it is still valid.
     let result = sqlx::query(
@@ -285,10 +327,24 @@ pub async fn verify_2fa(
     // Remove plaintext OTP from the development email log.
     state.email_logs.lock().await.remove(&challenge.id);
 
+    if headers.contains_key(ORIGIN) {
+        let cookie = session_cookie(
+            &state,
+            &access_token,
+            (expires_at - Utc::now().timestamp()).max(0),
+        )?;
+        let session = BrowserSession {
+            user: UserResponse::from(&user),
+            expires_at,
+        };
+        return Ok(([(SET_COOKIE, cookie)], Json(session)).into_response());
+    }
+
     Ok(Json(VerifyResponse {
         access_token,
         token_type: "Bearer".into(),
         expires_in: jwt::TOKEN_LIFETIME_SECONDS,
         user: UserResponse::from(&user),
-    }))
+    })
+    .into_response())
 }

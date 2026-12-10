@@ -41,12 +41,13 @@ label { font-size: .875rem; font-weight: 650; min-width: 0; }
 input:not([type=checkbox]), textarea, select { display: block; width: 100%; margin-top: .3rem; padding: .55rem .65rem; font: inherit; font-weight: 400; color: inherit; background: white; border: 1px solid #aab8cc; border-radius: .4rem; }
 textarea { resize: vertical; }
 input[type=checkbox] { accent-color: var(--accent); width: 1rem; height: 1rem; margin: .25rem 0 0; flex-shrink: 0; }
-button { border: 1px solid transparent; border-radius: .4rem; padding: .55rem .8rem; background: var(--accent); color: white; font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; }
-button:hover:not(:disabled) { filter: brightness(.91); }
+button, .download-button { border: 1px solid transparent; border-radius: .4rem; padding: .55rem .8rem; background: var(--accent); color: white; font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; }
+button:hover:not(:disabled), .download-button:hover { filter: brightness(.91); }
 button:disabled { opacity: .58; cursor: default; }
-button.secondary { background: #eef2ff; color: #223896; border-color: #dce4ff; }
+button.secondary, .download-button.secondary { background: #eef2ff; color: #223896; border-color: #dce4ff; }
 button.quiet { color: var(--accent); background: transparent; }
-button.compact { padding: .4rem .65rem; }
+button.danger { color: #8c2727; background: #fff0f0; border-color: #f5cccc; }
+button.compact, .download-button.compact { padding: .4rem .65rem; }
 .notice { background: #eaf7ee; border: 1px solid #bee2c9; color: #1c5635; padding: .6rem .7rem; border-radius: .4rem; margin-top: .75rem; font-size: .9rem; }
 .notice.error { background: #fff0f0; border-color: #f5cccc; color: #8c2727; }
 main > .notice, main > .sign-in-frame > .notice { margin-bottom: 1rem; }
@@ -67,3 +68,11 @@ main > .notice, main > .sign-in-frame > .notice { margin-bottom: 1rem; }
   .assignment { grid-template-columns: 1fr; }
   .task-meta { flex-direction: column; align-items: end; }
 }
+
+.selection { margin-block: 1rem; }
+.selection label { display: flex; align-items: center; gap: .4rem; }
+.selection input { margin: 0; }
+.csv-import { border-top: 1px solid #dbe3ef; margin-top: 1.5rem; padding-top: 1rem; }
+.notice { white-space: pre-line; }
+
+.download-button { display: inline-block; text-decoration: none; margin-block: .5rem; }

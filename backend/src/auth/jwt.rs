@@ -23,7 +23,7 @@ pub struct Claims {
     pub aud: String,
 }
 
-pub fn create_token(user: &User, secret: &str) -> ApiResult<String> {
+pub fn create_token(user: &User, secret: &str) -> ApiResult<(String, i64)> {
     let now = Utc::now().timestamp();
 
     let claims = Claims {
@@ -41,6 +41,7 @@ pub fn create_token(user: &User, secret: &str) -> ApiResult<String> {
         &claims,
         &EncodingKey::from_secret(secret.as_bytes()),
     )
+    .map(|token| (token, claims.exp))
     .map_err(|_| ApiError::Internal)
 }
 
@@ -60,5 +61,10 @@ pub fn verify_token(token: &str, secret: &str) -> ApiResult<Claims> {
     )
     .map_err(|_| ApiError::Unauthorized("Invalid or expired access token".into()))?;
 
+    if decoded.claims.exp <= Utc::now().timestamp() {
+        return Err(ApiError::Unauthorized(
+            "Invalid or expired access token".into(),
+        ));
+    }
     Ok(decoded.claims)
 }

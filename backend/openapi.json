@@ -3,7 +3,7 @@
   "info": {
     "title": "TaskFlow API",
     "version": "0.1.0",
-    "description": "Start with Seed users, then Sign in, Development email, and Verify OTP. Paste the verify response’s access_token into Authorize to call protected endpoints."
+    "description": "Start with Seed users, then Sign in, Development email, and Verify OTP. Swagger uses the browser session cookie. Command-line clients without an Origin receive a Bearer token."
   },
   "paths": {
     "/health": {
@@ -113,7 +113,8 @@
     "/auth/verify-2fa": {
       "post": {
         "tags": ["Authentication"],
-        "summary": "Verify OTP and issue JWT",
+        "summary": "Verify OTP and start a session",
+        "description": "Trusted browser requests set the HttpOnly session cookie. Requests without an Origin receive a Bearer token.",
         "requestBody": {
           "required": true,
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Verify"}}}
@@ -121,7 +122,7 @@
         "responses": {
           "200": {
             "description": "Success",
-            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}
+            "content": {"application/json": {"schema": {"oneOf": [{"$ref": "#/components/schemas/Session"}, {"$ref": "#/components/schemas/BrowserSession"}]}}}
           },
           "400": {
             "description": "Invalid input",
@@ -151,6 +152,57 @@
             "description": "Internal server error",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Get current user and session expiry",
+        "responses": {
+          "200": {"description": "Current user", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BrowserSession"}}}},
+          "401": {"description": "Missing or expired session"}
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Clear the session cookie",
+        "responses": {
+          "204": {"description": "Cookie cleared"},
+          "403": {"description": "Untrusted request origin"}
+        }
+      }
+    },
+    "/tasks/delete": {
+      "post": {
+        "tags": ["Tasks"],
+        "summary": "Delete one or more tasks (Admin)",
+        "description": "Atomically deletes 1 to 100 existing tasks and invalidates affected My Tasks caches.",
+        "security": [{"bearerAuth": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["task_ids"], "properties": {"task_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}}}}}}},
+        "responses": {
+          "200": {"description": "Tasks deleted", "content": {"application/json": {"schema": {"type": "object", "properties": {"deleted": {"type": "integer"}}}}}},
+          "400": {"description": "Empty, duplicate, or oversized selection"},
+          "401": {"description": "Missing or expired session"},
+          "403": {"description": "Admin required or untrusted origin"},
+          "404": {"description": "One or more tasks were not found"}
+        }
+      }
+    },
+    "/tasks/import": {
+      "post": {
+        "tags": ["Tasks"],
+        "summary": "Import tasks from a UTF-8 CSV",
+        "description": "Admin only. Use title,description,priority as the header, followed by at most 200 records. Any validation or insert failure rolls back the upload.",
+        "requestBody": {"required": true, "content": {"text/csv": {"schema": {"type": "string"}}}},
+        "responses": {
+          "201": {"description": "Tasks imported", "content": {"application/json": {"schema": {"type": "object", "properties": {"imported": {"type": "integer"}}}}}},
+          "400": {"description": "Invalid CSV"},
+          "401": {"description": "Missing or expired session"},
+          "403": {"description": "Admin required or untrusted origin"},
+          "413": {"description": "Upload exceeds 1 MB"}
         }
       }
     },
@@ -384,6 +436,14 @@
         "properties": {
           "login_challenge_id": {"type": "string","format": "uuid"},
           "code": {"type": "string","pattern": "^[0-9]{6}$","example": "012345"}
+        }
+      },
+      "BrowserSession": {
+        "type": "object",
+        "required": ["user", "expires_at"],
+        "properties": {
+          "user": {"$ref": "#/components/schemas/User"},
+          "expires_at": {"type": "integer", "format": "int64", "description": "JWT expiry in Unix seconds"}
         }
       },
       "Session": {

@@ -76,7 +76,9 @@ Set the URL, database credentials, and GCC path to match your machine. Either op
 
 ## API
 
-[Swagger UI](http://127.0.0.1:8080/swagger-ui/) serves interactive requests from the [OpenAPI document](http://127.0.0.1:8080/api-docs/openapi.json) in development. Use `Authorization: Bearer <access_token>` for protected requests and `Content-Type: application/json` for JSON bodies.
+[Swagger UI](http://localhost:3000/swagger-ui/) serves the development [OpenAPI document](http://localhost:3000/api-docs/openapi.json) through the same Next.js rewrites as the dashboard. Next.js reads `TASKFLOW_API_URL` for the upstream API and also supports the earlier `NEXT_PUBLIC_API_URL` setting. Set the backend’s `FRONTEND_URL` to the exact browser origin, including the scheme and any non-default port. Use HTTPS for production cookies.
+
+Command-line clients send JSON to the Axum API without an `Origin` header and use `Authorization: Bearer <access_token>` for protected requests. Browser requests use the session cookie and require the exact configured `Origin` for writes.
 
 | Method and path | Access | Request and success response |
 | --- | --- | --- |
@@ -84,14 +86,18 @@ Set the URL, database credentials, and GCC path to match your machine. Either op
 | `POST /seed/users` | Development | No body. Returns both development users with stable IDs. |
 | `POST /auth/login` | Public | `{"email":"…","password":"…"}`. Returns a challenge UUID and 300-second lifetime. |
 | `GET /dev/email-logs/latest` | Development | Pass `?challenge_id=<uuid>` for that challenge or omit it for the newest active email. |
-| `POST /auth/verify-2fa` | Public | `{"login_challenge_id":"…","code":"012345"}`. Returns a one-hour JWT and user record. |
+| `POST /auth/verify-2fa` | Public | `{"login_challenge_id":"…","code":"012345"}`. Sets a one-hour browser cookie and returns the user and expiry. Originless CLI clients receive the existing Bearer token response. |
+| `GET /auth/me` | Authenticated | Returns the current user and JWT expiry as Unix seconds. |
+| `POST /auth/logout` | Public | Clears the browser session cookie and returns `204`. |
 | `POST /tasks` | Admin | `{"title":"Review the briefing","description":"","priority":"medium"}`. Only title is required. Returns the created task with `201`. |
 | `GET /tasks` | Admin | Returns `{"tasks":[…]}` ordered by creation time and ID. |
 | `GET /tasks/assignees` | Admin | Returns staff IDs, names, roles, and emails in an array. |
 | `POST /tasks/assign` | Admin | `{"task_ids":["<uuid>"],"assigned_to_id":"<staff uuid>"}`. Returns the assigned tasks. Batches accept 1–100 unique IDs. |
+| `POST /tasks/delete` | Admin | `{"task_ids":["<uuid>"]}`. Deletes 1–100 existing tasks atomically, returns `{"deleted":1}`, and invalidates affected staff task caches. |
+| `POST /tasks/import` | Admin | Raw UTF-8 CSV body (`text/csv`), up to 1,048,576 bytes and 200 data records. Returns `201` with `{"imported": 2}` for a two-task import. |
 | `GET /tasks/view-my-tasks` | Authenticated | Returns the caller’s assignments and `cache.hit` and `cache.ttl_seconds`. |
 
-The API uses `400` for validation failures, `401` for invalid credentials, OTPs, or tokens, `403` for role restrictions, `404` for unknown tasks, assignees, or unavailable development routes, `422` for incorrect JSON field types, and `429` after five incorrect OTP attempts or when password verification capacity is busy. API validation errors use `{"error":"…"}`.
+The API uses `400` for validation failures, `401` for invalid credentials, OTPs, or tokens, `403` for role restrictions, `404` for unknown tasks, assignees, or unavailable development routes, `422` for incorrect JSON field types, `413` for oversized uploads, and `429` after five incorrect OTP attempts or when password verification capacity is busy. API validation errors use `{"error":"…"}`.
 
 ## Validate
 

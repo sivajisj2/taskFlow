@@ -484,3 +484,382 @@ async fn development_routes_and_docs_are_gated(pool: PgPool) {
         StatusCode::OK
     );
 }
+
+const FRONTEND_ORIGIN: &str = "http://localhost:3000";
+
+async fn browser_request(
+    app: &Router,
+    method: Method,
+    path: &str,
+    origin: Option<&str>,
+    cookie: Option<&str>,
+    body: Body,
+) -> axum::response::Response {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(origin) = origin {
+        request = request.header(header::ORIGIN, origin);
+    }
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    app.clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn browser_sign_in(app: &Router, email: &str, password: &str) -> (String, Value) {
+    let login = browser_request(
+        app,
+        Method::POST,
+        "/auth/login",
+        Some(FRONTEND_ORIGIN),
+        None,
+        Body::from(json!({ "email": email, "password": password }).to_string()),
+    )
+    .await;
+    assert!(!login.headers().contains_key(header::SET_COOKIE));
+    let login = json_response(login, StatusCode::OK).await;
+    let id = login["login_challenge_id"].as_str().unwrap();
+    let email = get(
+        app,
+        &format!("/dev/email-logs/latest?challenge_id={id}"),
+        None,
+        StatusCode::OK,
+    )
+    .await;
+    let verify = browser_request(
+        app,
+        Method::POST,
+        "/auth/verify-2fa",
+        Some(FRONTEND_ORIGIN),
+        None,
+        Body::from(json!({ "login_challenge_id": id, "code": email["code"] }).to_string()),
+    )
+    .await;
+    let cookie = verify.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(cookie.contains("; Path=/; HttpOnly; SameSite=Lax; Max-Age="));
+    assert!(!cookie.contains("Domain"));
+    let session = json_response(verify, StatusCode::OK).await;
+    assert!(session.get("access_token").is_none());
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    (cookie, session)
+}
+
+#[sqlx::test]
+async fn browser_sessions_and_write_origins(db: PgPool) {
+    use taskflow::auth::jwt::verify_token;
+
+    let api = app(db.clone(), true);
+    seed(&api).await;
+    let (admin, admin_session) = browser_sign_in(&api, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    let (staff, staff_session) = browser_sign_in(&api, STAFF_EMAIL, STAFF_PASSWORD).await;
+    for (cookie, session, role) in [
+        (&admin, &admin_session, "admin"),
+        (&staff, &staff_session, "staff"),
+    ] {
+        let profile = browser_request(
+            &api,
+            Method::GET,
+            "/auth/me",
+            None,
+            Some(cookie),
+            Body::empty(),
+        )
+        .await;
+        assert_eq!(&json_response(profile, StatusCode::OK).await, session);
+        assert_eq!(session["user"]["role"], role);
+    }
+
+    for path in [
+        "/auth/login",
+        "/auth/verify-2fa",
+        "/auth/logout",
+        "/tasks",
+        "/tasks/assign",
+        "/tasks/delete",
+        "/tasks/import",
+    ] {
+        for origin in [
+            Some("https://evil.example"),
+            Some("http://localhost:3001"),
+            None,
+        ] {
+            let response = browser_request(
+                &api,
+                Method::POST,
+                path,
+                origin,
+                Some(&admin),
+                Body::empty(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+            assert!(!response.headers().contains_key(header::SET_COOKIE));
+        }
+    }
+    for path in ["/tasks", "/tasks/assign", "/tasks/delete", "/tasks/import"] {
+        let response = browser_request(
+            &api,
+            Method::POST,
+            path,
+            Some(FRONTEND_ORIGIN),
+            Some(&staff),
+            Body::empty(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+    }
+
+    let secret = "integration-test-only-jwt-key-with-32-bytes";
+    let (name, token) = admin.split_once('=').unwrap();
+    let mut claims = verify_token(token, secret).unwrap();
+    assert_eq!(admin_session["expires_at"], claims.exp);
+    claims.exp = chrono::Utc::now().timestamp() - 1;
+    let expired = jsonwebtoken::encode(
+        &jsonwebtoken::Header::default(),
+        &claims,
+        &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .unwrap();
+    let expired_cookie = format!("{name}={expired}");
+    let response = browser_request(
+        &api,
+        Method::GET,
+        "/auth/me",
+        None,
+        Some(&expired_cookie),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    let response = browser_request(
+        &api,
+        Method::POST,
+        "/auth/logout",
+        Some(FRONTEND_ORIGIN),
+        Some(&admin),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert!(response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .contains("Max-Age=0"));
+    get(&api, "/auth/me", None, StatusCode::UNAUTHORIZED).await;
+
+    let production = app(db, false);
+    let response = browser_request(
+        &production,
+        Method::POST,
+        "/auth/logout",
+        Some(FRONTEND_ORIGIN),
+        None,
+        Body::empty(),
+    )
+    .await;
+    assert!(response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .ends_with("; Secure"));
+}
+
+#[sqlx::test]
+async fn csv_import_validates_limits_and_is_atomic(db: PgPool) {
+    let api = app(db.clone(), true);
+    seed(&api).await;
+    let (cookie, session) = browser_sign_in(&api, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    let import = |body| {
+        browser_request(
+            &api,
+            Method::POST,
+            "/tasks/import",
+            Some(FRONTEND_ORIGIN),
+            Some(&cookie),
+            body,
+        )
+    };
+
+    let valid = include_str!("../../frontend/public/task-import-sample.csv");
+    let bad = format!("{valid},missing title,high\nA title,description,urgent\n");
+    let result = json_response(import(Body::from(bad)).await, StatusCode::BAD_REQUEST).await;
+    let errors = result["error"].as_str().unwrap();
+    assert!(
+        errors.contains("Row 4") && errors.contains("Row 5"),
+        "{errors}"
+    );
+
+    let bad_quotes = "title,description,priority\nBad,description,\"high";
+    let result = json_response(
+        import(Body::from(bad_quotes)).await,
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    assert!(result["error"].as_str().unwrap().contains("Row 2"));
+    let large = vec![b'x'; 1_048_577];
+    assert_eq!(
+        import(Body::from(large)).await.status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    let too_many = format!(
+        "title,description,priority\n{}",
+        "Title,,medium\n".repeat(201)
+    );
+    let result = json_response(import(Body::from(too_many)).await, StatusCode::BAD_REQUEST).await;
+    assert!(result["error"].as_str().unwrap().contains("Row 202"));
+
+    sqlx::query("ALTER TABLE tasks ADD CHECK (title <> 'Force insert failure')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let fails_insert = format!("{valid}Force insert failure,,medium\n");
+    assert_eq!(
+        import(Body::from(fails_insert)).await.status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+
+    let multiline = format!("{valid}\"A, \"\"title\"\"\",\"Line one\nLine two\",low\n");
+    let result = json_response(import(Body::from(multiline)).await, StatusCode::CREATED).await;
+    assert_eq!(result["imported"], 3);
+    let response = browser_request(
+        &api,
+        Method::GET,
+        "/tasks",
+        None,
+        Some(&cookie),
+        Body::empty(),
+    )
+    .await;
+    let tasks = json_response(response, StatusCode::OK).await;
+    let tasks = tasks["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 3);
+    let task = tasks
+        .iter()
+        .find(|task| task["title"] == "A, \"title\"")
+        .unwrap();
+    assert_eq!(task["description"], "Line one\nLine two");
+    for task in tasks {
+        assert_eq!(task["status"], "todo");
+        assert_eq!(task["assigned_to_id"], Value::Null);
+        assert_eq!(task["created_by_id"], session["user"]["id"]);
+    }
+}
+
+#[sqlx::test]
+async fn delete_tasks_is_atomic_admin_only_and_invalidates_my_tasks(db: PgPool) {
+    let app = app(db.clone(), true);
+    seed(&app).await;
+    let admin = sign_in(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    let staff = sign_in(&app, STAFF_EMAIL, STAFF_PASSWORD).await;
+    let admin_token = admin["access_token"].as_str().unwrap();
+    let staff_token = staff["access_token"].as_str().unwrap();
+    let staff_id = staff["user"]["id"].as_str().unwrap();
+    let mut ids = Vec::new();
+    for title in ["Delete one", "Delete in bulk", "Keep this"] {
+        let task = post(
+            &app,
+            "/tasks",
+            Some(admin_token),
+            json!({"title": title}),
+            StatusCode::CREATED,
+        )
+        .await;
+        ids.push(task["id"].as_str().unwrap().to_owned());
+    }
+    post(
+        &app,
+        "/tasks/assign",
+        Some(admin_token),
+        json!({"task_ids": [ids[0], ids[1]], "assigned_to_id": staff_id}),
+        StatusCode::OK,
+    )
+    .await;
+    my_tasks(&app, staff_token, 2, false).await;
+    my_tasks(&app, staff_token, 2, true).await;
+
+    for body in [
+        json!({"task_ids": []}),
+        json!({"task_ids": [ids[0], ids[0]]}),
+    ] {
+        post(
+            &app,
+            "/tasks/delete",
+            Some(admin_token),
+            body,
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+    }
+    post(
+        &app,
+        "/tasks/delete",
+        Some(admin_token),
+        json!({"task_ids": [ids[0], Uuid::new_v4()]}),
+        StatusCode::NOT_FOUND,
+    )
+    .await;
+    post(
+        &app,
+        "/tasks/delete",
+        Some(staff_token),
+        json!({"task_ids": [ids[0]]}),
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    post(
+        &app,
+        "/tasks/delete",
+        None,
+        json!({"task_ids": [ids[0]]}),
+        StatusCode::UNAUTHORIZED,
+    )
+    .await;
+    my_tasks(&app, staff_token, 2, true).await;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 3);
+
+    let result = post(
+        &app,
+        "/tasks/delete",
+        Some(admin_token),
+        json!({"task_ids": [ids[0]]}),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(result["deleted"], 1);
+    my_tasks(&app, staff_token, 1, false).await;
+    my_tasks(&app, staff_token, 1, true).await;
+
+    let result = post(
+        &app,
+        "/tasks/delete",
+        Some(admin_token),
+        json!({"task_ids": [ids[1], ids[2]]}),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(result["deleted"], 2);
+    my_tasks(&app, staff_token, 0, false).await;
+    assert!(
+        get(&app, "/tasks", Some(admin_token), StatusCode::OK).await["tasks"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
