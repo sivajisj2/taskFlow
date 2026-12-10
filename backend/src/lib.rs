@@ -22,7 +22,10 @@ use axum::{
 use serde_json::{json, Value};
 use utoipa_swagger_ui::{Config as SwaggerConfig, SwaggerUi};
 
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower_http::{
+    cors::{AllowOrigin, CorsLayer},
+    trace::TraceLayer,
+};
 
 use crate::state::AppState;
 
@@ -34,7 +37,11 @@ pub fn build_app(state: AppState) -> Router {
         .expect("Invalid FRONTEND_URL");
 
     let cors = CorsLayer::new()
-        .allow_origin(frontend_origin)
+        .allow_origin(AllowOrigin::list([
+            frontend_origin,
+            HeaderValue::from_static("http://localhost:3000"),
+            HeaderValue::from_static("http://127.0.0.1:3000"),
+        ]))
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([AUTHORIZATION, CONTENT_TYPE]);
 
